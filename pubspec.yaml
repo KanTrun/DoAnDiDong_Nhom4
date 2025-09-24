@@ -1,0 +1,48 @@
+name: doandidong_nhom4
+description: 🎤 Ứng dụng Cảm Biến Âm Thanh Thông Minh - 100% Tiếng Việt
+publish_to: 'none'
+version: 2.0.0+1
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  cupertino_icons: ^1.0.6
+
+  # 🎤 Thu âm và xử lý âm thanh
+  flutter_sound: ^9.28.0
+  permission_handler: ^12.0.1
+
+  # 💾 Lưu trữ và dữ liệu  
+  path_provider: ^2.1.5
+  sqflite: ^2.4.2
+  
+  # 🎨 Giao diện và biểu đồ
+  fl_chart: ^1.1.0
+  google_fonts: ^6.2.1
+  
+  # 🤖 AI và Machine Learning  
+  tflite_flutter: ^0.11.0
+  fftea: ^1.5.0+1
+  audio_session: ^0.1.25
+  
+  # 📊 Tiện ích
+  intl: ^0.20.2
+  csv: ^6.0.0
+  shared_preferences: ^2.5.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
+  
+  assets:
+    - assets/model/esc50_resnet50_simp_float32.tflite
+    - assets/model/labels_vi.txt

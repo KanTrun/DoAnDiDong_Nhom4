@@ -1,0 +1,883 @@
+# 📱 DOANDIDONG_NHOM4 - PHÂN TÍCH CHI TIẾT TẤT CẢ CÁC GÓI VÀ HÀM QUAN TRỌNG
+
+## 🎯 TRANG GIÁM SÁT ÂM THANH AI (giam_sat_am_thanh_ai.dart)
+
+### 📦 Các Gói Import Được Sử Dụng:
+```dart
+import 'package:flutter/material.dart';           // Flutter core UI framework
+import 'package:fl_chart/fl_chart.dart';          // Thư viện biểu đồ chuyên nghiệp
+import 'dart:async';                              // Stream và Timer cho async operations
+import 'dart:math' as math;                       // Tính toán toán học phức tạp
+import '../services/professional_audio_engine.dart'; // Service xử lý âm thanh chuyên nghiệp
+```
+
+### 🔧 Các Hàm Quan Trọng và Chi Tiết Code:
+
+#### 1. Hàm `initState()` - Khởi Tạo Toàn Bộ Trang:
+```dart
+@override
+void initState() {
+  super.initState();
+  _audioEngine = ProfessionalAudioEngine();  // Khởi tạo audio engine
+  _initializeAnimations();                   // Setup animation controllers
+  _initializeAudio();                        // Bắt đầu audio streaming
+}
+```
+**Các bước thực hiện:**
+- Tạo instance ProfessionalAudioEngine để xử lý âm thanh
+- Gọi _initializeAnimations() để setup pulse và wave animations
+- Gọi _initializeAudio() để bắt đầu listening audio stream
+
+#### 2. Hàm `_initializeAnimations()` - Thiết Lập Animation Controllers:
+```dart
+void _initializeAnimations() {
+  _pulseController = AnimationController(
+    duration: const Duration(seconds: 2),    // Pulse mỗi 2 giây
+    vsync: this,                            // TickerProviderStateMixin
+  )..repeat(reverse: true);                 // Lặp liên tục với reverse
+  
+  _waveController = AnimationController(
+    duration: const Duration(milliseconds: 1500), // Wave animation 1.5s
+    vsync: this,
+  )..repeat();                             // Lặp liên tục không reverse
+  
+  _pulseAnimation = Tween<double>(begin: 0.8, end: 1.2).animate(
+    CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
+  );
+  
+  _waveAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
+    CurvedAnimation(parent: _waveController, curve: Curves.linear),
+  );
+}
+```
+**Các bước thực hiện:**
+- Tạo pulse controller với duration 2s, repeat reverse để tạo hiệu ứng nhấp nháy
+- Tạo wave controller với duration 1.5s, repeat liên tục cho hiệu ứng sóng
+- Pulse animation scale từ 0.8 đến 1.2 với curve easeInOut
+- Wave animation từ 0.0 đến 1.0 với curve linear
+
+#### 3. Hàm `_initializeAudio()` - Khởi Tạo Audio Engine:
+```dart
+void _initializeAudio() async {
+  await _audioEngine.initialize();                          // Initialize engine
+  _audioSubscription = _audioEngine.analysisStream.listen(_onAudioData);  // Subscribe to stream
+}
+```
+**Các bước thực hiện:**
+- Await _audioEngine.initialize() để đảm bảo engine được setup hoàn chỉnh
+- Subscribe vào analysisStream để nhận AudioAnalysisData real-time
+- Assign subscription vào _audioSubscription để có thể cancel later
+
+#### 4. Hàm `_onAudioData()` - Xử Lý Dữ Liệu Audio Real-Time:
+```dart
+void _onAudioData(AudioAnalysisData data) {
+  setState(() {
+    _currentDB = data.spl;                    // Sound Pressure Level từ engine
+    _averageDB = data.leq;                    // Equivalent Sound Level
+    _moiTruong = _phanLoaiMoiTruong(data.spl); // Phân loại môi trường
+    _nguonAm = _nhanDienNguonAm();            // Nhận diện nguồn âm
+    
+    // Cập nhật lịch sử cho AI prediction
+    _dbHistory.add(data.spl);
+    if (_dbHistory.length > 50) {            // Chỉ giữ 50 điểm gần nhất
+      _dbHistory.removeAt(0);                // Remove điểm cũ nhất
+    }
+  });
+  
+  _aiDuDoan();                               // Thực hiện AI prediction
+}
+```
+**Các bước thực hiện:**
+- Nhận AudioAnalysisData từ ProfessionalAudioEngine
+- Update _currentDB với SPL (Sound Pressure Level) hiện tại
+- Update _averageDB với LEQ (Equivalent Sound Level)
+- Gọi _phanLoaiMoiTruong() để classify môi trường dựa trên dB level
+- Add data.spl vào _dbHistory, maintain chỉ 50 points gần nhất
+- Gọi _aiDuDoan() để thực hiện prediction algorithm
+
+#### 5. Hàm `_aiDuDoan()` - Thuật Toán AI Dự Đoán Phức Tạp:
+```dart
+void _aiDuDoan() {
+  if (_dbHistory.length < 5) return;        // Cần ít nhất 5 điểm dữ liệu
+  
+  final dataLength = _dbHistory.length;
+  
+  // 1. Simple Moving Average (SMA) Analysis
+  final recent = _dbHistory.sublist(dataLength - 5);     // 5 điểm gần nhất
+  final older = _dbHistory.sublist(math.max(0, dataLength - 10), dataLength - 5); // 5 điểm cũ hơn
+  
+  final recentAvg = recent.reduce((a, b) => a + b) / recent.length;
+  final olderAvg = older.isNotEmpty ? older.reduce((a, b) => a + b) / older.length : recentAvg;
+  
+  // 2. Linear Trend Analysis
+  double trendSum = 0.0;
+  for (int i = 1; i < recent.length; i++) {
+    trendSum += recent[i] - recent[i - 1];   // Tính độ thay đổi giữa các điểm
+  }
+  final avgTrendChange = trendSum / (recent.length - 1);
+  
+  // 3. Volatility Analysis
+  final variance = recent.map((x) => math.pow(x - recentAvg, 2)).reduce((a, b) => a + b) / recent.length;
+  final volatility = math.sqrt(variance);   // Standard deviation
+  
+  // 4. Enhanced Prediction Combining Multiple Algorithms
+  final trend = recentAvg - olderAvg;       // Xu hướng tổng thể
+  final momentumFactor = avgTrendChange * 1.5; // Weight recent changes more
+  
+  setState(() {
+    // Combine trend và momentum để predict
+    _duDoanTiepTheo = _currentDB + (trend * 1.2) + momentumFactor;
+    
+    // Apply bounds dựa trên volatility để tránh prediction quá extreme
+    final maxChange = math.min(volatility * 2, 10.0);
+    _duDoanTiepTheo = _duDoanTiepTheo.clamp(
+      _currentDB - maxChange, 
+      _currentDB + maxChange
+    );
+    
+    // Enhanced trend classification với confidence level
+    if (trend > 2.0 || momentumFactor > 2.0) {
+      _xuHuongAm = "Tăng mạnh";
+    } else if (trend > 0.8 || momentumFactor > 0.8) {
+      _xuHuongAm = "Tăng nhẹ";
+    } else if (trend < -2.0 || momentumFactor < -2.0) {
+      _xuHuongAm = "Giảm mạnh";
+    } else if (trend < -0.8 || momentumFactor < -0.8) {
+      _xuHuongAm = "Giảm nhẹ";
+    } else if (volatility > 3.0) {
+      _xuHuongAm = "Dao động";
+    } else {
+      _xuHuongAm = "Ổn định";
+    }
+    
+    // Add confidence level based on data quality
+    final confidence = math.min(dataLength / 20.0, 1.0) * (1.0 - (volatility / 10.0));
+    if (confidence < 0.3) {
+      _xuHuongAm += " (Độ tin cậy thấp)";
+    } else if (confidence > 0.8) {
+      _xuHuongAm += " (Độ tin cậy cao)";
+    }
+  });
+}
+```
+**Các bước thực hiện AI Algorithm:**
+- **Bước 1:** Kiểm tra đủ dữ liệu (ít nhất 5 points)
+- **Bước 2:** Tách recent (5 points gần nhất) và older (5 points cũ hơn)
+- **Bước 3:** Tính Simple Moving Average cho cả hai nhóm
+- **Bước 4:** Linear Trend Analysis - tính tổng độ thay đổi giữa các điểm liên tiếp
+- **Bước 5:** Volatility Analysis - tính variance và standard deviation
+- **Bước 6:** Combine trend và momentum với weight factors
+- **Bước 7:** Apply bounds dựa trên volatility để tránh prediction quá extreme
+- **Bước 8:** Classification xu hướng dựa trên threshold values
+- **Bước 9:** Tính confidence level dựa trên số lượng data và volatility
+
+#### 6. Hàm `_phanLoaiMoiTruong()` - Classification Môi Trường:
+```dart
+String _phanLoaiMoiTruong(double db) {
+  if (db < 30) return "Rất yên tĩnh";        // < 30dB: Thư viện, phòng cách âm
+  if (db < 40) return "Yên tĩnh";            // 30-40dB: Phòng ngủ ban đêm
+  if (db < 50) return "Bình thường";         // 40-50dB: Văn phòng yên tĩnh
+  if (db < 60) return "Hơi ồn";              // 50-60dB: Cuộc trò chuyện bình thường
+  if (db < 70) return "Ồn ào";               // 60-70dB: Văn phòng ồn, TV
+  if (db < 80) return "Rất ồn";              // 70-80dB: Traffic, máy hút bụi
+  return "Nguy hiểm";                        // > 80dB: Có thể gây tổn thương thính giác
+}
+```
+
+#### 7. Hàm `_buildMainCircleDisplay()` - Vẽ Vòng Tròn Chính với Animation:
+```dart
+Widget _buildMainCircleDisplay() {
+  return AnimatedBuilder(
+    animation: _pulseAnimation,              // Listen to pulse animation changes
+    builder: (context, child) {
+      return Transform.scale(
+        scale: _dangGhiAm ? _pulseAnimation.value : 1.0, // Scale khi đang ghi âm
+        child: Container(
+          width: 200,
+          height: 200,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: _getDBColor(_currentDB),   // Màu thay đổi theo dB level
+            boxShadow: [
+              BoxShadow(
+                color: _getDBColor(_currentDB).withOpacity(0.3),
+                blurRadius: 20,              // Glow effect
+                spreadRadius: 5,
+              ),
+            ],
+          ),
+          child: Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  _currentDB.toStringAsFixed(1), // Hiển thị dB với 1 số thập phân
+                  style: const TextStyle(
+                    fontSize: 48,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                  ),
+                ),
+                const Text(
+                  'dB',
+                  style: TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w500,
+                    color: Colors.white,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}
+```
+
+#### 8. Hàm `_buildRealTimeChart()` - Biểu Đồ Real-Time với fl_chart:
+```dart
+Widget _buildRealTimeChart() {
+  return Container(
+    height: 200,
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(12),
+      boxShadow: [
+        BoxShadow(
+          color: Colors.grey.withOpacity(0.1),
+          blurRadius: 5,
+          offset: const Offset(0, 2),
+        ),
+      ],
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Thống Kê Thời Gian Thực',
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+            color: Colors.black87,
+          ),
+        ),
+        const SizedBox(height: 16),
+        Expanded(
+          child: _dbHistory.isNotEmpty 
+            ? LineChart(
+                LineChartData(
+                  gridData: FlGridData(show: true, drawVerticalLine: false),
+                  titlesData: FlTitlesData(show: false),
+                  borderData: FlBorderData(show: false),
+                  minX: 0,
+                  maxX: _dbHistory.length.toDouble(),
+                  minY: 20,                    // Min dB range
+                  maxY: 90,                    // Max dB range
+                  lineBarsData: [
+                    LineChartBarData(
+                      spots: _dbHistory.asMap().entries.map((entry) {
+                        return FlSpot(entry.key.toDouble(), entry.value);
+                      }).toList(),
+                      isCurved: true,          // Smooth curve
+                      color: Colors.blue,
+                      barWidth: 3,
+                      isStrokeCapRound: true,
+                      dotData: FlDotData(show: false), // Hide dots
+                      belowBarData: BarAreaData(
+                        show: true,
+                        color: Colors.blue.withOpacity(0.1), // Fill area under curve
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            : const Center(
+                child: Text(
+                  'Đang thu thập dữ liệu...',
+                  style: TextStyle(color: Colors.grey),
+                ),
+              ),
+        ),
+      ],
+    ),
+  );
+}
+```
+**Các bước render chart:**
+- Check _dbHistory có dữ liệu không
+- Map _dbHistory thành FlSpot objects với index làm x, value làm y
+- Thiết lập LineChartData với minX=0, maxX=length, minY=20, maxY=90
+- Enable curved line, hide dots, show fill area dưới curve
+- Nếu không có data, hiển thị loading message
+
+---
+
+## 🤖 TRANG ÂM THANH AI (am_thanh_ai.dart)
+
+### 📦 Các Gói Import Được Sử Dụng:
+```dart
+import 'package:flutter/material.dart';      // Flutter UI framework
+import 'dart:async';                         // Async operations, timers
+import 'dart:math' as math;                  // Math calculations
+import '../services/esc50_srv.dart';         // ESC-50 TensorFlow Lite service
+```
+
+### 🔧 Các Hàm Quan Trọng và Chi Tiết Code:
+
+#### 1. Hàm `_initializeESC50()` - Khởi Tạo ESC-50 AI Service:
+```dart
+Future<void> _initializeESC50() async {
+  try {
+    setState(() {
+      _statusMessage = "Đang tải mô hình ESC-50...";
+    });
+    
+    _esc50Service = Esc50Service();          // Tạo instance service
+    await _esc50Service.initModel();         // Load TensorFlow Lite model from assets
+    
+    // Chỉ set initialized khi thành công
+    setState(() {
+      _isInitialized = true;
+      _statusMessage = "ESC-50 AI sẵn sàng phân tích âm thanh!";
+    });
+    
+  } catch (e) {
+    setState(() {
+      _statusMessage = "Lỗi tải mô hình: $e";
+      _isInitialized = false;
+    });
+  }
+}
+```
+**Các bước thực hiện:**
+- Update UI với loading message
+- Tạo Esc50Service instance
+- Await initModel() để load TensorFlow Lite model từ assets
+- Nếu thành công: set _isInitialized = true và success message
+- Nếu lỗi: catch exception và hiển thị error message
+
+#### 2. Animation Controllers Setup:
+```dart
+void _initializeAnimations() {
+  _pulseController = AnimationController(
+    duration: const Duration(milliseconds: 1200),
+    vsync: this,
+  );
+  
+  _recordController = AnimationController(
+    duration: const Duration(milliseconds: 800),
+    vsync: this,
+  );
+  
+  _pulseAnimation = Tween<double>(begin: 1.0, end: 1.15).animate(
+    CurvedAnimation(parent: _pulseController, curve: Curves.elasticOut),
+  );
+  
+  _recordAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
+    CurvedAnimation(parent: _recordController, curve: Curves.bounceOut),
+  );
+}
+```
+
+---
+
+## 📊 TRANG LỊCH SỬ (lich_su_do_am_thanh.dart)
+
+### 📦 Các Gói Import Được Sử Dụng:
+```dart
+import 'package:flutter/material.dart';         // Flutter UI framework
+import '../services/professional_db_service.dart'; // Database service
+```
+
+### 🔧 Các Hàm Quan Trọng và Chi Tiết Code:
+
+#### 1. Hàm `_loadRecordings()` - Tải Dữ Liệu Từ Database:
+```dart
+Future<void> _loadRecordings() async {
+  setState(() => _isLoading = true);
+  
+  try {
+    final mappedClassification = _mapFilterToClassification(_filterType);
+    
+    final recordings = await _dbService.getProfessionalRecordings(
+      startDate: _selectedDate,
+      endDate: _selectedDate?.add(const Duration(days: 1)),
+      classification: mappedClassification,
+      limit: 100,                               // Giới hạn 100 records
+    );
+    
+    // Apply filter using exact pattern matching
+    List<Map<String, dynamic>> filteredRecordings = recordings;
+    
+    if (_filterType != 'Tất cả') {
+      filteredRecordings = recordings.where((record) {
+        final classification = record['noise_classification'] as String? ?? '';
+        
+        return switch (_filterType) {
+          'Yên tĩnh' => classification == 'Quiet/Ồn không ý nghĩa' || 
+                        classification == 'Very Quiet/Rất yên tĩnh' ||
+                        classification == 'Quiet/Yên tĩnh',
+          'Vừa phải' => classification == 'Moderate/Vừa phải',
+          'Ồn ào' => classification == 'Noisy/Ồn ão',
+          'Rất ồn' => classification == 'Very Noisy/Rất ồn ào',
+          'Có hại' => classification == 'Harmful/Có hại',
+          _ => true,
+        };
+      }).toList();
+    }
+    
+    setState(() {
+      _recordings = filteredRecordings;
+      _isLoading = false;
+    });
+    
+  } catch (e) {
+    setState(() {
+      _isLoading = false;
+      _recordings = [];
+    });
+    
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Lỗi tải dữ liệu: $e')),
+    );
+  }
+}
+```
+**Các bước thực hiện:**
+- Set _isLoading = true để hiển thị loading indicator
+- Gọi getProfessionalRecordings với parameters: startDate, endDate, classification, limit
+- Apply additional filtering dựa trên _filterType với exact pattern matching
+- Update _recordings state với filtered results
+- Handle errors với SnackBar notification
+
+#### 2. Hàm Filter và Classification Mapping:
+```dart
+String? _mapFilterToClassification(String filter) {
+  if (filter == 'Tất cả') return null;
+  return null;  // Sử dụng pattern matching trong _loadRecordings thay vì mapping cứng
+}
+```
+
+---
+
+## 📈 TRANG THỐNG KÊ (thong_ke_am_thanh.dart)
+
+### 📦 Các Gói Import Được Sử Dụng:
+```dart
+import 'package:flutter/material.dart';         // Flutter UI framework
+import 'package:fl_chart/fl_chart.dart';        // Advanced charting library
+import '../services/professional_db_service.dart'; // Database operations
+```
+
+### 🔧 Các Hàm Quan Trọng và Chi Tiết Code:
+
+#### 1. Hàm `_loadStatistics()` - Tải Và Phân Tích Thống Kê:
+```dart
+Future<void> _loadStatistics() async {
+  setState(() => _isLoading = true);
+  
+  try {
+    // Kiểm tra số lượng recordings trong database
+    final recordingsCount = await _dbService.getRecordingsCount();
+    
+    if (recordingsCount == 0) {
+      setState(() => _isLoading = false);
+      _showEmptyDatabaseDialog();
+      return;
+    }
+    
+    final stats = await _dbService.getAdvancedStatistics(
+      startDate: _startDate,
+      endDate: _endDate,
+    );
+    
+    final recordings = await _dbService.getProfessionalRecordings(
+      startDate: _startDate,
+      endDate: _endDate,
+      limit: 1000,                              // Limit cao hơn cho analysis
+    );
+    
+    setState(() {
+      _statistics = stats;
+      _recordings = recordings;
+      _isLoading = false;
+    });
+    
+    // Generate AI insights sau khi load data
+    _generateAIInsights();
+    
+  } catch (e) {
+    setState(() => _isLoading = false);
+    
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Lỗi tải thống kê: $e')),
+    );
+  }
+}
+```
+
+#### 2. Hàm `_generateAIInsights()` - AI Analysis Engine:
+```dart
+void _generateAIInsights() {
+  if (_recordings.isEmpty) return;
+  
+  // Calculate advanced metrics
+  final levels = _recordings.map((r) => (r['average_spl'] as num).toDouble()).toList();
+  final average = levels.reduce((a, b) => a + b) / levels.length;
+  final maxLevel = levels.reduce(math.max);
+  final minLevel = levels.reduce(math.min);
+  
+  // Volatility analysis
+  final variance = levels.map((x) => math.pow(x - average, 2)).reduce((a, b) => a + b) / levels.length;
+  final stdDev = math.sqrt(variance);
+  
+  // Trend analysis over time
+  final sortedRecordings = List<Map<String, dynamic>>.from(_recordings);
+  sortedRecordings.sort((a, b) => DateTime.parse(a['recorded_at']).compareTo(DateTime.parse(b['recorded_at'])));
+  
+  String insight = "";
+  List<String> recommendations = [];
+  
+  // Generate insights based on statistical analysis
+  if (average > 70) {
+    insight = "Môi trường có mức độ ồn cao (${average.toStringAsFixed(1)} dB), có thể ảnh hưởng đến sức khỏe.";
+    recommendations.add("• Sử dụng tai nghe chống ồn khi làm việc");
+    recommendations.add("• Tìm kiếm không gian yên tĩnh hơn để nghỉ ngơi");
+  } else if (average > 55) {
+    insight = "Mức độ ồn trung bình (${average.toStringAsFixed(1)} dB), chấp nhận được nhưng cần theo dõi.";
+    recommendations.add("• Theo dõi các thời điểm ồn nhất trong ngày");
+  } else {
+    insight = "Môi trường tương đối yên tĩnh (${average.toStringAsFixed(1)} dB).";
+    recommendations.add("• Duy trì môi trường yên tĩnh này");
+  }
+  
+  if (stdDev > 10) {
+    recommendations.add("• Mức độ ồn dao động mạnh, cần xác định nguyên nhân");
+  }
+  
+  setState(() {
+    _aiInsight = insight;
+    _recommendations = recommendations;
+  });
+}
+```
+
+#### 3. Bar Chart Generation:
+```dart
+Widget _buildBarChart() {
+  if (_statistics.isEmpty) return const Center(child: Text('Không có dữ liệu'));
+  
+  return BarChart(
+    BarChartData(
+      alignment: BarChartAlignment.spaceAround,
+      maxY: 100,
+      barTouchData: BarTouchData(enabled: true),
+      titlesData: FlTitlesData(
+        show: true,
+        bottomTitles: AxisTitles(
+          sideTitles: SideTitles(
+            showTitles: true,
+            getTitlesWidget: (value, meta) {
+              const titles = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+              return Text(titles[value.toInt() % 7]);
+            },
+          ),
+        ),
+        leftTitles: AxisTitles(
+          sideTitles: SideTitles(
+            showTitles: true,
+            getTitlesWidget: (value, meta) => Text('${value.toInt()}dB'),
+          ),
+        ),
+      ),
+      borderData: FlBorderData(show: false),
+      barGroups: _generateBarGroups(),           // Generate từ _statistics data
+    ),
+  );
+}
+```
+
+---
+
+## ⚙️ TRANG CÀI ĐẶT (cai_dat_am_thanh.dart)
+
+### 📦 Các Gói Import Được Sử Dụng:
+```dart
+import 'package:flutter/material.dart';           // Flutter UI framework
+import 'package:shared_preferences/shared_preferences.dart'; // Persistent key-value storage
+import '../services/professional_audio_engine.dart'; // Audio engine integration
+```
+
+### 🔧 Các Hàm Quan Trọng và Chi Tiết Code:
+
+#### 1. Hàm `_initializeSettings()` - Load Settings Từ SharedPreferences:
+```dart
+Future<void> _initializeSettings() async {
+  try {
+    _prefs = await SharedPreferences.getInstance();
+    
+    setState(() {
+      // Recording settings
+      _sampleRate = _prefs.getInt('sample_rate') ?? 44100;
+      _bitRate = _prefs.getInt('bit_rate') ?? 16;
+      _recordingInterval = _prefs.getDouble('recording_interval') ?? 1.0;
+      _autoStart = _prefs.getBool('auto_start') ?? false;
+      _continuousRecording = _prefs.getBool('continuous_recording') ?? false;
+      
+      // Alert settings
+      _enableAlerts = _prefs.getBool('enable_alerts') ?? true;
+      _alertThreshold = _prefs.getDouble('alert_threshold') ?? 70.0;
+      _vibrationAlert = _prefs.getBool('vibration_alert') ?? true;
+      _soundAlert = _prefs.getBool('sound_alert') ?? false;
+      
+      // Display settings
+      _showRealTimeGraph = _prefs.getBool('show_realtime_graph') ?? true;
+      _showDecibels = _prefs.getBool('show_decibels') ?? true;
+      _showClassification = _prefs.getBool('show_classification') ?? true;
+      
+      // Data settings
+      _autoExport = _prefs.getBool('auto_export') ?? false;
+      _dataRetentionDays = _prefs.getInt('data_retention_days') ?? 30;
+      _cloudSync = _prefs.getBool('cloud_sync') ?? false;
+      
+      // Calibration settings
+      _microphoneGain = _prefs.getDouble('microphone_gain') ?? 0.0;
+      _calibrationOffset = _prefs.getDouble('calibration_offset') ?? 0.0;
+      _useAdvancedCalibration = _prefs.getBool('advanced_calibration') ?? false;
+      
+      // Privacy settings
+      _allowAnalytics = _prefs.getBool('allow_analytics') ?? false;
+      _shareAnonymousData = _prefs.getBool('share_anonymous_data') ?? false;
+      
+      _isInitialized = true;
+    });
+  } catch (e) {
+    print('Error initializing settings: $e');
+  }
+}
+```
+
+#### 2. Hàm `_saveSettings()` - Persist Settings Changes:
+```dart
+Future<void> _saveSettings() async {
+  if (_isSaving || !_isInitialized) return;     // Prevent recursive calls
+  
+  setState(() => _isSaving = true);
+  
+  try {
+    // Save recording settings
+    await _prefs.setInt('sample_rate', _sampleRate);
+    await _prefs.setInt('bit_rate', _bitRate);
+    await _prefs.setDouble('recording_interval', _recordingInterval);
+    await _prefs.setBool('auto_start', _autoStart);
+    await _prefs.setBool('continuous_recording', _continuousRecording);
+    
+    // Save alert settings
+    await _prefs.setBool('enable_alerts', _enableAlerts);
+    await _prefs.setDouble('alert_threshold', _alertThreshold);
+    await _prefs.setBool('vibration_alert', _vibrationAlert);
+    await _prefs.setBool('sound_alert', _soundAlert);
+    
+    // Save display settings
+    await _prefs.setBool('show_realtime_graph', _showRealTimeGraph);
+    await _prefs.setBool('show_decibels', _showDecibels);
+    await _prefs.setBool('show_classification', _showClassification);
+    
+    // Save data settings
+    await _prefs.setBool('auto_export', _autoExport);
+    await _prefs.setInt('data_retention_days', _dataRetentionDays);
+    await _prefs.setBool('cloud_sync', _cloudSync);
+    
+    // Save calibration settings
+    await _prefs.setDouble('microphone_gain', _microphoneGain);
+    await _prefs.setDouble('calibration_offset', _calibrationOffset);
+    await _prefs.setBool('advanced_calibration', _useAdvancedCalibration);
+    
+    // Save privacy settings
+    await _prefs.setBool('allow_analytics', _allowAnalytics);
+    await _prefs.setBool('share_anonymous_data', _shareAnonymousData);
+    
+  } catch (e) {
+    print('Error saving settings: $e');
+  } finally {
+    setState(() => _isSaving = false);
+  }
+}
+```
+
+#### 3. Hàm `_checkAndFixCalibration()` - Calibration Validation:
+```dart
+void _checkAndFixCalibration() {
+  // Validate microphone gain range (-20dB to +20dB)
+  if (_microphoneGain < -20.0 || _microphoneGain > 20.0) {
+    setState(() {
+      _microphoneGain = _microphoneGain.clamp(-20.0, 20.0);
+    });
+    _saveSettings();
+  }
+  
+  // Validate calibration offset range (-10dB to +10dB)
+  if (_calibrationOffset < -10.0 || _calibrationOffset > 10.0) {
+    setState(() {
+      _calibrationOffset = _calibrationOffset.clamp(-10.0, 10.0);
+    });
+    _saveSettings();
+  }
+  
+  // Validate alert threshold (30-120 dB)
+  if (_alertThreshold < 30.0 || _alertThreshold > 120.0) {
+    setState(() {
+      _alertThreshold = _alertThreshold.clamp(30.0, 120.0);
+    });
+    _saveSettings();
+  }
+}
+```
+
+#### 4. Settings UI Builders:
+```dart
+Widget _buildRecordingSettings() {
+  return ExpansionTile(
+    leading: const Icon(Icons.mic, color: Colors.blue),
+    title: const Text('Cài Đặt Ghi Âm'),
+    children: [
+      // Sample Rate Dropdown
+      ListTile(
+        title: const Text('Tần số lấy mẫu'),
+        trailing: DropdownButton<int>(
+          value: _sampleRate,
+          items: [22050, 44100, 48000].map((rate) {
+            return DropdownMenuItem<int>(
+              value: rate,
+              child: Text('${rate} Hz'),
+            );
+          }).toList(),
+          onChanged: (value) {
+            if (value != null) {
+              setState(() => _sampleRate = value);
+              _saveSettings();
+            }
+          },
+        ),
+      ),
+      
+      // Microphone Gain Slider
+      ListTile(
+        title: Text('Độ khuếch đại Microphone: ${_microphoneGain.toStringAsFixed(1)} dB'),
+        subtitle: Slider(
+          value: _microphoneGain,
+          min: -20.0,
+          max: 20.0,
+          divisions: 80,                         // 0.5dB steps
+          onChanged: (value) {
+            setState(() => _microphoneGain = value);
+          },
+          onChangeEnd: (value) => _saveSettings(),
+        ),
+      ),
+      
+      // Auto Start Switch
+      SwitchListTile(
+        title: const Text('Tự động bắt đầu ghi âm'),
+        value: _autoStart,
+        onChanged: (value) {
+          setState(() => _autoStart = value);
+          _saveSettings();
+        },
+      ),
+    ],
+  );
+}
+```
+
+---
+
+## 📱 ANDROID NATIVE LAYER
+
+### 🏗️ MainActivity.kt - Flutter Activity Setup:
+```kotlin
+package com.example.doandidong_nhom4
+
+import io.flutter.embedding.android.FlutterActivity
+import android.util.Log
+
+class MainActivity: FlutterActivity() {
+    override fun onResume() {
+        super.onResume()
+        Log.d("MainActivity", "🎙️ Ready for real-time audio recording and AI classification")
+        Log.d("MainActivity", "🤖 TensorFlow Lite with Select TF Ops initialized")
+    }
+}
+```
+**Chức năng:**
+- Extends FlutterActivity để tạo Flutter container
+- Override onResume() để log trạng thái ready
+- Đảm bảo audio recording permissions được handle
+- Log TensorFlow Lite initialization status
+
+### 🚀 Application.kt - Application Lifecycle Management:
+```kotlin
+package com.example.doandidong_nhom4
+
+import io.flutter.app.FlutterApplication
+import android.util.Log
+
+class Application : FlutterApplication() {
+    
+    override fun onCreate() {
+        super.onCreate()
+        
+        Log.d("Application", "🚀 Application.onCreate() STARTED")
+        Log.d("Application", "🎯 DoAnDiDong_Nhom4 Application fully started")
+        Log.d("Application", "🎵 ESC-50 ResNet50 Standard TensorFlow Lite ready (no Flex)")
+    }
+}
+```
+**Chức năng:**
+- Extends FlutterApplication để setup application context
+- Override onCreate() để initialize global resources
+- Log application startup sequence
+- Ensure ESC-50 TensorFlow Lite model compatibility (standard ops only)
+
+---
+
+## 📊 TỔNG KẾT CÁC THỦ THUẬT VÀ PACKAGES QUAN TRỌNG:
+
+### 🎯 Core Flutter Packages:
+- **flutter/material.dart**: Material Design 3 UI components, theming, navigation
+- **flutter/services.dart**: Platform channels, method channels cho native integration
+
+### 📈 Visualization & Charts:
+- **fl_chart**: LineChart, BarChart, PieChart với animations và interactions
+- **Custom painters**: Gauge widgets, sparklines, real-time visualizations
+
+### 🎵 Audio Processing:
+- **flutter_sound**: PCM audio recording, streaming, real-time processing
+- **permission_handler**: Microphone permissions, system permissions management
+- **audio_session**: Professional audio session configuration
+
+### 🤖 AI/ML Integration:
+- **tflite_flutter**: TensorFlow Lite model loading, inference, tensor operations
+- **fftea**: Fast Fourier Transform cho frequency analysis
+- Custom algorithms: Moving averages, trend analysis, volatility calculations
+
+### 💾 Data Management:
+- **sqflite**: SQLite database operations, complex queries, transactions
+- **shared_preferences**: Key-value storage, settings persistence
+- **path_provider**: File system access, document directory paths
+
+### 📱 Platform Integration:
+- **Method channels**: Flutter-to-native communication
+- **Event channels**: Native-to-Flutter data streaming
+- **Platform-specific code**: Android audio optimizations, permissions
+
+### 🔧 Advanced Programming Techniques:
+- **Singleton patterns**: AudioRecorderSingleton để prevent resource conflicts
+- **Stream subscriptions**: Real-time data processing với proper cleanup
+- **Animation controllers**: Complex animations với multiple curves và timing
+- **State management**: setState patterns, lifecycle management
+- **Error handling**: Try-catch blocks, user feedback, graceful degradation
+- **Performance optimization**: List management, memory cleanup, efficient rendering

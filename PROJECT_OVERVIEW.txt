@@ -1,0 +1,288 @@
+# 🎤 DOANDIDONG_NHOM4 - Tổng Quan Dự Án Ứng Dụng Cảm Biến Âm Thanh Thông Minh
+
+## 🏗️ CẤU TRÚC TỔNG QUAN DỰ ÁN
+
+### 📱 MAIN APPLICATION (lib/main.dart)
+**Chức năng chính:** Entry point của ứng dụng, quản lý navigation và theme
+**Trang được áp dụng:** Tất cả các trang trong app
+**Code chủ chốt:**
+- MaterialApp với theme Material Design 3
+- MainNavigationPage với NavigationBar (5 tabs)
+- IndexedStack để quản lý các trang:
+  * Tab 0: Dashboard (GiamSatAmThanhAI)
+  * Tab 1: Âm thanh AI (AmThanhPage) 
+  * Tab 2: Lịch Sử (LichSuDoAmThanh)
+  * Tab 3: Thống Kê (ThongKeAmThanh)
+  * Tab 4: Cài Đặt (CaiDatAmThanh)
+
+---
+
+## 📋 CÁC TRANG CHÍNH (Pages)
+
+### 1. 📊 DASHBOARD - lib/pages/giam_sat_am_thanh_ai.dart
+**Chức năng chính:** Giám sát âm thanh real-time với đo decibel và phân tích tần số
+**Service được sử dụng:** 
+- `professional_audio_engine.dart` (chính)
+- `smart_alert_system.dart` 
+- `professional_export_service.dart`
+**Thư viện chủ chốt:** 
+- `flutter_sound` (thu âm real-time)
+- `fl_chart` (biểu đồ waveform)
+- `permission_handler` (quyền microphone)
+**Code chủ chốt:**
+- StreamBuilder để nghe audio analysis data
+- Real-time SPL (Sound Pressure Level) display 
+- A-weighted measurement theo chuẩn IEC 61672
+- 1/3 Octave band analysis hiển thị phổ tần số
+- Professional noise classification (WHO/EPA standards)
+
+### 2. 📜 LỊCH SỬ - lib/pages/lich_su_do_am_thanh.dart  
+**Chức năng chính:** Quản lý và hiển thị lịch sử các session đo âm thanh
+**Service được sử dụng:**
+- `audio_history_database.dart` (chính)
+- `export_service.dart`
+**Thư viện chủ chốt:**
+- `sqflite` (database SQLite)
+- `intl` (format datetime)
+- `csv` (export data)
+**Code chủ chốt:**
+- FutureBuilder load dữ liệu từ database
+- ListView hiển thị các session với thông tin SPL, thời gian
+- Export functionality cho CSV/JSON
+- Delete và filter các record
+
+### 3. 📈 THỐNG KÊ - lib/pages/thong_ke_am_thanh.dart
+**Chức năng chính:** Phân tích thống kê và visualization dữ liệu âm thanh
+**Service được sử dụng:**
+- `audio_history_database.dart` (chính)  
+- `export_service.dart`
+**Thư viện chủ chốt:**
+- `fl_chart` (bar charts, line charts, pie charts)
+- `sqflite` (truy vấn database)
+- `intl` (format số và ngày)
+**Code chủ chốt:**
+- Multiple chart types: BarChart, LineChart, PieChart
+- Statistical analysis: average, max, min, median SPL
+- Time-based grouping (daily, weekly, monthly)
+- Environmental noise compliance reporting
+
+### 4. ⚙️ CÀI ĐẶT - lib/pages/cai_dat_am_thanh.dart
+**Chức năng chính:** Cấu hình các thông số đo âm thanh chuyên nghiệp
+**Service được sử dụng:**
+- `professional_audio_engine.dart` (chính)
+**Thư viện chủ chốt:**
+- `shared_preferences` (lưu settings)
+- `permission_handler` (quản lý quyền)
+**Code chủ chốt:**
+- Microphone gain adjustment (-20dB đến +20dB)
+- Calibration offset settings
+- Advanced calibration mode toggle
+- Real-time settings update không cần restart
+- Audio permissions management
+
+---
+
+## 🔧 CÁC SERVICE CHÍNH
+
+### 1. 🎵 lib/services/professional_audio_engine.dart
+**Chức năng:** Engine xử lý âm thanh chuyên nghiệp theo chuẩn IEC 61672 Class 2
+**Được sử dụng bởi:** Dashboard, Settings
+**Thư viện chủ chốt:**
+- `flutter_sound` (PCM audio recording)
+- `permission_handler` (microphone access)
+- `shared_preferences` (calibration settings)
+**Code chủ chốt:**
+```dart
+- _setupAudioProcessingPipeline(): Stream PCM data real-time
+- _performProfessionalAnalysis(): A-weighted SPL calculation
+- _convertToSPL(): Calibrated dB SPL conversion
+- _performOctaveAnalysis(): 1/3 octave band analysis 
+- _classifyEnvironmentalNoise(): WHO/EPA noise classification
+```
+
+### 2. 💾 lib/services/professional_db_service.dart  
+**Chức năng:** Database service cho professional audio recordings
+**Được sử dụng bởi:** Dashboard, professional_audio_engine
+**Thư viện chủ chốt:**
+- `sqflite` (SQLite database)
+**Code chủ chốt:**
+```dart
+- insertProfessionalRecording(): Lưu session với đầy đủ metadata
+- insertMeasurementDetails(): Lưu chi tiết từng measurement
+- getProfessionalRecordings(): Query recordings với filter
+```
+
+### 3. 📊 lib/services/audio_history_database.dart
+**Chức năng:** Database service cho basic audio history  
+**Được sử dụng bởi:** Lịch Sử, Thống Kê
+**Thư viện chủ chốt:**
+- `sqflite` (SQLite database)
+**Code chủ chốt:**
+```dart
+- insertNoiseRecord(): Lưu basic noise measurements
+- getAllRecords(): Lấy tất cả records
+- getRecordsInDateRange(): Filter theo khoảng thời gian
+- deleteRecord(): Xóa record
+```
+
+### 4. 📤 lib/services/export_service.dart
+**Chức năng:** Export dữ liệu ra CSV, JSON format
+**Được sử dụng bởi:** Lịch Sử, Thống Kê  
+**Thư viện chủ chốt:**
+- `csv` (CSV generation)
+- `path_provider` (file system access)
+**Code chủ chốt:**
+```dart
+- exportToCSV(): Export records thành CSV file
+- exportToJSON(): Export records thành JSON format
+- _saveFile(): Save file to device storage
+```
+
+### 5. 🔔 lib/services/smart_alert_system.dart
+**Chức năng:** Hệ thống cảnh báo thông minh cho noise levels
+**Được sử dụng bởi:** Dashboard
+**Thư viện chủ chốt:** 
+- Flutter core (notifications)
+**Code chủ chốt:**
+```dart
+- checkNoiseLevel(): Kiểm tra threshold violations
+- triggerAlert(): Trigger cảnh báo khi vượt ngưỡng
+- _evaluateHealthRisk(): Đánh giá risk theo WHO standards
+```
+
+### 6. 🤖 lib/services/intelligent_audio_classifier.dart  
+**Chức năng:** AI classifier cho intelligent audio analysis
+**Được sử dụng bởi:** Dashboard (advanced features)
+**Thư viện chủ chốt:**
+- Flutter core (ML processing)
+**Code chủ chốt:**
+```dart
+- classifyAudioPattern(): Phân loại pattern âm thanh
+- _analyzeFrequencySignature(): Phân tích signature tần số
+- _detectAnomalies(): Phát hiện bất thường trong audio
+```
+
+### 7. 🎯 lib/services/audio_recorder_singleton.dart
+**Chức năng:** Singleton pattern cho FlutterSoundRecorder để tránh conflicts
+**Được sử dụng bởi:** esc50_srv.dart (AI classification)
+**Thư viện chủ chốt:**
+- `flutter_sound` (shared recorder instance)
+- `permission_handler` (microphone permission)
+**Code chủ chốt:**
+```dart
+- ensureOpened(): Đảm bảo recorder đã mở
+- ensureMicPermission(): Kiểm tra quyền microphone  
+- release(): Reference counting cho cleanup
+```
+
+---
+
+## 🎨 WIDGETS TÙNG CHỈNH
+
+### 1. 📊 lib/widgets/gauge_card.dart
+**Chức năng:** Custom gauge widget hiển thị decibel levels
+**Được sử dụng bởi:** Dashboard
+**Thư viện chủ chốt:** 
+- `fl_chart` (CustomPainter for gauge)
+**Code chủ chốt:**
+- Circular gauge với color coding theo noise levels
+- Real-time value updates
+- Professional dB scale display
+
+### 2. 📈 lib/widgets/sparkline.dart  
+**Chức năng:** Mini line chart cho trend visualization
+**Được sử dụng bởi:** Dashboard, Thống Kê
+**Thư viện chủ chốt:**
+- `fl_chart` (LineChart widget)
+**Code chủ chốt:**
+- Compact trend line hiển thị
+- Smooth curve interpolation
+- Dynamic scaling
+
+### 3. 🏷️ lib/widgets/status_chip.dart
+**Chức năng:** Status indicator chips
+**Được sử dụng bởi:** Dashboard, Lịch Sử
+**Code chủ chốt:**
+- Color-coded status display
+- Environmental compliance indicators
+
+---
+
+## 📋 MODELS
+
+### 1. 📄 lib/models/noise_record.dart
+**Chức năng:** Data model cho noise measurements
+**Được sử dụng bởi:** Database services, UI pages
+**Code chủ chốt:**
+```dart
+class NoiseRecord {
+  final int? id;
+  final double decibelLevel;
+  final String classification;
+  final DateTime timestamp;
+  final String? notes;
+  
+  // JSON serialization methods
+  Map<String, dynamic> toMap()
+  factory NoiseRecord.fromMap(Map<String, dynamic> map)
+}
+```
+
+---
+
+## 📚 THƯ VIỆN VÀ CHỨC NĂNG
+
+### 🎤 Audio Processing Libraries:
+- **flutter_sound ^9.28.0:** Core audio recording, PCM streaming, real-time audio processing
+- **permission_handler ^12.0.1:** Microphone permission management
+- **audio_session ^0.1.25:** Audio session configuration cho professional recording
+
+### 🤖 AI/ML Libraries:  
+- **tflite_flutter ^0.11.0:** TensorFlow Lite model inference cho ESC-50 audio classification
+- **fftea ^1.5.0+1:** Fast Fourier Transform cho frequency analysis
+
+### 💾 Data Storage:
+- **sqflite ^2.4.2:** SQLite database cho persistent storage
+- **shared_preferences ^2.5.3:** Key-value storage cho app settings
+- **path_provider ^2.1.5:** File system path access
+
+### 📊 Visualization:
+- **fl_chart ^1.1.0:** Professional charts (line, bar, pie, gauge)
+- **google_fonts ^6.2.1:** Custom typography
+
+### 📤 Data Export:  
+- **csv ^6.0.0:** CSV file generation cho data export
+- **intl ^0.20.2:** Internationalization, number/date formatting
+
+### 🎨 UI/UX:
+- **cupertino_icons ^1.0.6:** iOS-style icons
+- **flutter_localizations:** Multi-language support
+
+---
+
+## 🔗 LUỒNG HOẠT ĐỘNG CHÍNH
+
+1. **Dashboard Real-time Monitoring:**
+   `professional_audio_engine.dart` → Audio stream → Analysis → UI updates
+
+2. **Historical Data Flow:**  
+   `audio_history_database.dart` → Query data → UI display → Export options
+
+3. **Settings Management:**
+   UI changes → `shared_preferences` → `professional_audio_engine` real-time update
+
+4. **Professional Analysis Pipeline:**
+   Raw PCM → A-weighting → SPL calculation → Octave analysis → Classification → Database storage
+
+5. **Export Workflow:**
+   Database query → `export_service.dart` → CSV/JSON generation → File save
+
+---
+
+## 📝 LƯU Ý QUAN TRỌNG
+
+- **professional_audio_engine.dart** là service core nhất, implement đầy đủ chuẩn IEC 61672 Class 2
+- Tất cả measurements được calibrated và follow WHO/EPA environmental noise standards  
+- Database schema support cả basic records và professional metadata
+- Real-time processing với 10ms intervals cho professional-grade accuracy
+- Export functionality support multiple formats với full metadata preservation
